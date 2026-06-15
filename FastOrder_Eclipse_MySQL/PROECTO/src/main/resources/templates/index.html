@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FastOrder - Menú Premium</title>
+    <!-- Vinculamos nuestra hoja de estilos -->
+    <link rel="stylesheet" th:href="@{/css/styles.css}">
+    <!-- Fuente moderna de Google -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+</head>
+<body>
+
+    <!-- Encabezado / Barra de Navegación -->
+    <header class="app-header glass-panel">
+        <div class="container header-content">
+            <a href="/" class="logo">🍔 <span>Fast</span>Order</a>
+            <nav class="main-nav">
+                <a href="/" class="nav-link">Menú</a>
+                <!-- Abrir Panel del Carrito -->
+                <a href="javascript:void(0)" class="nav-link cart-link" onclick="toggleCart()">
+                    🛒 Carrito <span class="cart-badge">0</span>
+                </a>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Contenedor Principal -->
+    <main class="container">
+        
+        <section class="hero-section animate-fade-in">
+            <h1>¿Qué vas a pedir hoy?</h1>
+            <p>Pide rápido, come delicioso. Todo desde nuestra plataforma web.</p>
+        </section>
+
+        <!-- Mensaje si no hay productos (Base de datos vacía) -->
+        <div th:if="${#lists.isEmpty(productos)}" class="empty-db-message animate-fade-in" style="text-align: center; padding: 50px; color: var(--color-text-light);">
+            <h3>Aún no hay comida en la base de datos 🍔</h3>
+            <p>Añade productos a tu tabla `productos` en MySQL para que aparezcan aquí automáticamente.</p>
+        </div>
+
+        <!-- Menú agrupado por Categorías -->
+        <th:block th:each="cat : ${categorias}">
+            <!-- Solo mostrar el título de la categoría si tiene productos (opcional, aquí mostramos todas las categorías) -->
+            <div class="category-header animate-fade-in" style="animation-delay: 0.1s;">
+                <h2 th:text="${cat.nombre}">Nombre Categoría</h2>
+                <p th:text="${cat.descripcion}">Descripción de la categoría</p>
+            </div>
+
+            <!-- Cuadrícula de Productos para esta categoría -->
+            <section class="products-grid">
+                <!-- Iteramos sobre todos los productos, pero solo mostramos los que coinciden con la categoría actual -->
+                <th:block th:each="prod : ${productos}">
+                    <div th:if="${prod.categoria != null and prod.categoria.idCategoria == cat.idCategoria}" class="product-card glass-panel animate-fade-in" style="animation-delay: 0.2s;">
+                        
+                        <div class="product-image" 
+                             th:data-cat="${prod.categoria != null ? prod.categoria.nombre : 'General'}"
+                             th:data-pid="${prod.idProducto}">
+                            <span th:if="${prod.stock <= 0}" class="badge-out">Agotado</span>
+                            <span class="badge-category" th:text="${prod.categoria.nombre}">Cat</span>
+                        </div>
+                        
+                        <div class="product-info">
+                            <h3 th:text="${prod.nombre}">Nombre Producto</h3>
+                            <p class="description" th:text="${prod.descripcion != null ? prod.descripcion : 'Delicioso platillo preparado al instante.'}">Descripción</p>
+                            
+                            <div class="product-footer">
+                                <span class="price" th:text="|$${prod.precio}|">$0.00</span>
+                                
+                                <!-- Botón Añadir -->
+                                <button class="btn-add" 
+                                        th:disabled="${prod.stock <= 0}" 
+                                        th:data-id="${prod.idProducto}"
+                                        th:data-nombre="${prod.nombre}"
+                                        th:data-precio="${prod.precio}"
+                                        onclick="addToCart(this.getAttribute('data-id'), this.getAttribute('data-nombre'), this.getAttribute('data-precio'))">
+                                    + Añadir
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </th:block>
+            </section>
+        </th:block>
+        
+    </main>
+
+    <!-- ============================================== -->
+    <!-- PANEL LATERAL DEL CARRITO (SIDEBAR)            -->
+    <!-- ============================================== -->
+    <div id="cart-overlay" class="cart-overlay" onclick="toggleCart()"></div>
+    <div id="cart-sidebar" class="cart-sidebar glass-panel">
+        <div class="cart-header">
+            <h2>🛒 Tu Pedido</h2>
+            <button class="close-cart" onclick="toggleCart()">✖</button>
+        </div>
+        
+        <div id="cart-items" class="cart-items-container">
+            <!-- Los items se inyectan aquí con JavaScript -->
+        </div>
+        
+        <div class="cart-footer">
+            <div class="total-row">
+                <span>Total:</span>
+                <span id="cart-total" class="total-price">$0.00</span>
+            </div>
+            <button class="btn-primary checkout-btn" onclick="checkout()">Ir a Pagar</button>
+        </div>
+    </div>
+
+    <!-- ============================================== -->
+    <!-- MODAL DE CHECKOUT (FORMULARIO DEL CLIENTE + PAGO)-->
+    <!-- ============================================== -->
+    <div id="checkout-modal" class="modal-overlay" style="display: none;">
+        <div class="modal-content glass-panel" style="max-height: 90vh; overflow-y: auto;">
+            <div class="modal-header">
+                <h2>Finalizar Pedido</h2>
+                <button class="close-modal" onclick="closeCheckout()">✖</button>
+            </div>
+            
+            <form id="checkout-form" class="checkout-form" onsubmit="processOrder(event)">
+                
+                <h3>1. Datos de Entrega</h3>
+                <div class="form-group">
+                    <label>Nombre Completo *</label>
+                    <input type="text" id="cli-nombre" required placeholder="Ej. Juan Pérez">
+                </div>
+                
+                <div class="form-group">
+                    <label>Teléfono</label>
+                    <input type="text" id="cli-telefono" placeholder="Ej. 0991234567">
+                </div>
+                
+                <div class="form-group">
+                    <label>Correo Electrónico *</label>
+                    <input type="email" id="cli-correo" required placeholder="Ej. juan@correo.com">
+                </div>
+                
+                <div class="form-group">
+                    <label>Dirección de Entrega</label>
+                    <input type="text" id="cli-direccion" placeholder="Ej. Av. Principal y Calle 1">
+                </div>
+                
+                <div class="geo-section">
+                    <button type="button" class="btn-geo" onclick="getLocation()">📍 Usar mi ubicación GPS actual</button>
+                    <div id="geo-status" class="geo-status"></div>
+                    <!-- Campos ocultos para enviar al backend -->
+                    <input type="hidden" id="cli-lat">
+                    <input type="hidden" id="cli-lng">
+                </div>
+
+                <hr style="border: 1px solid var(--color-border); margin: 25px 0;">
+
+                <h3>2. Pago Seguro 💳</h3>
+                <div class="payment-section">
+                    <div class="form-group">
+                        <label>Número de Tarjeta *</label>
+                        <input type="text" id="card-number" required placeholder="0000 0000 0000 0000" maxlength="19" oninput="this.value = this.value.replace(/[^0-9\s]/g, '')">
+                    </div>
+                    <div class="form-row" style="display: flex; gap: 15px;">
+                        <div class="form-group" style="flex: 1;">
+                            <label>Expira (MM/AA) *</label>
+                            <input type="text" id="card-expiry" required placeholder="MM/AA" maxlength="5">
+                        </div>
+                        <div class="form-group" style="flex: 1;">
+                            <label>CVC *</label>
+                            <input type="password" id="card-cvc" required placeholder="123" maxlength="3" oninput="this.value = this.value.replace(/[^0-9]/g, '')">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Nombre en la Tarjeta *</label>
+                        <input type="text" id="card-name" required placeholder="JUAN PEREZ">
+                    </div>
+                </div>
+                
+                <div class="modal-footer">
+                    <button type="button" class="btn-secondary" onclick="closeCheckout()">Cancelar</button>
+                    <button type="submit" id="btn-submit-order" class="btn-primary">Pagar y Confirmar Pedido 🚀</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Vinculamos la lógica JS del carrito al final del body -->
+    <script th:src="@{/js/cart.js}"></script>
+</body>
+</html>
